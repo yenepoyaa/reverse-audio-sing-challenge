@@ -1,10 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Square, Play, RotateCcw } from 'lucide-react';
+import { Mic, Square, Play, RotateCcw, Upload } from 'lucide-react';
+
+const BACKEND_URL = 'https://reverse-audio-sing-challenge.onrender.com';
 
 export default function PremiumReverseApp() {
   const [isRecording, setIsRecording] = useState(false);
   const [audioUrl, setAudioUrl] = useState(null);
+  const [audioBlobState, setAudioBlobState] = useState(null);
   const [isReversed, setIsReversed] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [serverMessage, setServerMessage] = useState('');
   const [audioContext, setAudioContext] = useState(null);
   const [audioBuffer, setAudioBuffer] = useState(null);
   const mediaRecorderRef = useRef(null);
@@ -17,24 +22,26 @@ export default function PremiumReverseApp() {
   }, []);
 
   const handleStartRecording = async () => {
+    setServerMessage('');
     audioChunksRef.current = [];
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorderRef.current = new MediaRecorder(stream);
-    
+
     mediaRecorderRef.current.ondataavailable = (event) => {
       audioChunksRef.current.push(event.data);
     };
 
     mediaRecorderRef.current.onstop = async () => {
       const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      setAudioBlobState(audioBlob);
       setAudioUrl(URL.createObjectURL(audioBlob));
-      
+
       const arrayBuffer = await audioBlob.arrayBuffer();
       const decodedBuffer = await audioContext.decodeAudioData(arrayBuffer);
       setAudioBuffer(decodedBuffer);
       setIsReversed(false);
-      
-      stream.getTracks().forEach(track => track.stop());
+
+      stream.getTracks().forEach((track) => track.stop());
     };
 
     mediaRecorderRef.current.start();
@@ -86,9 +93,37 @@ export default function PremiumReverseApp() {
     playAudio(reversedBuffer);
   };
 
+  // റെക്കോർഡ് ചെയ്ത ഓഡിയോ Render ബാക്ക്എൻഡിലേക്ക് അയക്കാനുള്ള ഫങ്ക്ഷൻ
+  const handleSendToBackend = async () => {
+    if (!audioBlobState) return;
+    setIsUploading(true);
+    setServerMessage('');
+
+    try {
+      const formData = new FormData();
+      formData.append('audio', audioBlobState, 'recorded_audio.webm');
+
+      const response = await fetch(`${BACKEND_URL}/api/upload-audio/`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await response.json();
+      if (response.ok) {
+        setServerMessage(data.message || 'ബാക്ക്എൻഡിലേക്ക് വിജയകരമായി അയച്ചു!');
+      } else {
+        setServerMessage(data.error || 'സെർവറിൽ നിന്ന് പിശക് ലഭിച്ചു.');
+      }
+    } catch (err) {
+      setServerMessage('ബാക്ക്എൻഡിലേക്ക് കണക്ട് ചെയ്യാൻ കഴിഞ്ഞില്ല.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   return (
     <div className="relative min-h-screen bg-slate-950 text-white p-6 font-sans overflow-hidden flex flex-col items-center justify-center">
-      {/* 3D Falling Emojis Background Loop */}
+      {/* Falling Emojis Background Loop */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         {['🎙️', '✨', '🎵', '🔄', '🔥'].map((emoji, index) => (
           <div
@@ -131,7 +166,7 @@ export default function PremiumReverseApp() {
           <button
             onClick={handlePlayRecorded}
             disabled={!audioBuffer || isRecording}
-            className="group relative flex items-center justify-center gap-3 w-full py-4 bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl font-bold text-lg text-white shadow-[0_10px_0_loc_rgb(4,120,87)] active:translate-y-2 active:shadow-none transition-all duration-100 disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0 disabled:shadow-[0_10px_0_rgba(0,0,0,0.3)]"
+            className="group relative flex items-center justify-center gap-3 w-full py-4 bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl font-bold text-lg text-white shadow-[0_10px_0_rgb(4,120,87)] active:translate-y-2 active:shadow-none transition-all duration-100 disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0 disabled:shadow-[0_10px_0_rgba(0,0,0,0.3)]"
           >
             <Play className="w-6 h-6 fill-current group-hover:scale-110 transition-transform" /> Play Recorded
           </button>
@@ -143,11 +178,23 @@ export default function PremiumReverseApp() {
           >
             <RotateCcw className="w-6 h-6 group-hover:-rotate-45 transition-transform" /> Play Reverse
           </button>
+
+          <button
+            onClick={handleSendToBackend}
+            disabled={!audioBlobState || isRecording || isUploading}
+            className="group relative flex items-center justify-center gap-3 w-full py-4 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-2xl font-bold text-lg text-white shadow-[0_10px_0_rgb(88,28,135)] active:translate-y-2 active:shadow-none transition-all duration-100 disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0 disabled:shadow-[0_10px_0_rgba(0,0,0,0.3)]"
+          >
+            <Upload className="w-6 h-6" /> {isUploading ? 'Sending...' : 'Send to Backend'}
+          </button>
         </div>
+
+        {serverMessage && (
+          <p className="mt-4 text-center text-xs text-cyan-300">{serverMessage}</p>
+        )}
 
         {audioUrl && (
           <div className="mt-8 text-center pt-6 border-t border-slate-800">
-            <div className="inline-block px-4 py-1.5 rounded-full bg-slate-980 border border-slate-700 text-xs font-semibold mb-4 animate-bounce">
+            <div className="inline-block px-4 py-1.5 rounded-full bg-slate-950 border border-slate-700 text-xs font-semibold mb-4 animate-bounce">
               Status: <span className="text-pink-400">{isReversed ? 'Playing Reversed Audio' : 'Playing Normal Audio'}</span>
             </div>
             <audio controls src={audioUrl} className="w-full rounded-xl accent-pink-500" />

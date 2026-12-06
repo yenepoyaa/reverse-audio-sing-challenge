@@ -37,6 +37,7 @@ CORS_ALLOWED_ORIGINS = [
     "https://yenepoyaa.github.io",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://reverse-audio-sing-challenge.onrender.com"
 ]
 
 ROOT_URLCONF = 'backend.urls'
